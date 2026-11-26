@@ -1,0 +1,37 @@
+import express from "express";
+import helmet from "helmet";
+import { HttpError, errorHandler } from "./http/errors.js";
+import { adminRoutes } from "./modules/admin/routes.js";
+import { bookingRoutes } from "./modules/bookings/routes.js";
+
+export function createApp(pool, config) {
+  const app = express();
+  app.set("trust proxy", config.TRUST_PROXY_HOPS || false);
+  app.use(helmet());
+  app.use((_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
+  app.use("/api/v1", (req, _res, next) => {
+    if (["POST", "PATCH"].includes(req.method)) {
+      const origin = req.get("Origin");
+      if (req.get("X-SnapArt-Client") !== "web" || (origin && origin !== config.APP_ORIGIN)) {
+        throw new HttpError(403, "This request is not allowed.");
+      }
+      if (!req.is("application/json")) {
+        throw new HttpError(415, "Send the request as JSON.");
+      }
+    }
+    next();
+  });
+  app.use(express.json({ limit: "8kb" }));
+  app.get("/health", async (_req, res) => {
+    await pool.query("SELECT 1");
+    res.json({ status: "ok" });
+  });
+  app.use("/api/v1", bookingRoutes(pool, config));
+  app.use("/api/v1/admin", adminRoutes(pool, config));
+  app.use((_req, res) => res.status(404).json({ message: "Endpoint not found." }));
+  app.use(errorHandler);
+  return app;
+}
