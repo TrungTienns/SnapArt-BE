@@ -34,7 +34,7 @@ export function adminRoutes(pool, config) {
     httpOnly: true,
     secure: config.APP_ORIGIN.startsWith("https://"),
     sameSite: "strict",
-    path: "/api/snapart/admin",
+    path: "/",
   };
 
   router.post("/login", rateLimit({
