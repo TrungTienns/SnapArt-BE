@@ -12,7 +12,9 @@ export const bookingInput = z.object({
     (date) => date >= "1000-01-01",
     "Enter a valid preferred date.",
   ),
-  seatCount: z.number().int().min(1).max(4_294_967_295, "Enter a valid group size."),
+  // A realistic maximum group size for a photography workshop session.
+  // Using the DB column max (INT UNSIGNED = 4 294 967 295) makes no business sense.
+  seatCount: z.number().int().min(1).max(50, "Group size cannot exceed 50."),
   contactName: z.string().trim().min(1, "Enter your name.").max(100),
   contactEmail: z.string().trim().pipe(z.email().max(254)),
   contactPhone: z.string().trim().max(30)
