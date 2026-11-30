@@ -1,5 +1,6 @@
 import express from "express";
 import helmet from "helmet";
+import { rateLimit } from "express-rate-limit";
 import { HttpError, errorHandler } from "./http/errors.js";
 import { adminRoutes } from "./modules/admin/routes.js";
 import { bookingRoutes } from "./modules/bookings/routes.js";
@@ -25,10 +26,23 @@ export function createApp(pool, config) {
     next();
   });
   app.use(express.json({ limit: "8kb" }));
-  app.get("/health", async (_req, res) => {
-    await pool.query("SELECT 1");
-    res.json({ status: "ok" });
+
+  // Health check: rate-limited to prevent DB connection pool exhaustion.
+  app.get("/health", rateLimit({
+    windowMs: 60_000,
+    limit: 30,
+    standardHeaders: "draft-8",
+    legacyHeaders: false,
+  }), async (_req, res) => {
+    try {
+      await pool.query("SELECT 1");
+      res.json({ status: "ok" });
+    } catch (error) {
+      console.error("Health check: database unreachable:", error.code ?? error.name);
+      res.status(503).json({ status: "error", detail: "database" });
+    }
   });
+
   app.use("/api/v1", bookingRoutes(pool, config));
   app.use("/api/v1/admin", adminRoutes(pool, config));
   app.use((_req, res) => res.status(404).json({ message: "Endpoint not found." }));
