@@ -22,11 +22,31 @@ const server = createApp(pool, config).listen(config.PORT, config.HOST, () => {
 });
 const stopWorker = startNotificationWorker(pool, config);
 
-async function shutdown() {
-  const closed = new Promise((resolve) => server.close(resolve));
-  await Promise.all([closed, stopWorker()]);
-  await pool.end();
+// Graceful shutdown with a hard-kill timeout.
+// server.close() stops accepting new connections but keep-alive connections
+// stay open indefinitely — closeAllConnections() terminates them immediately.
+const SHUTDOWN_TIMEOUT_MS = 15_000;
+
+async function shutdown(signal) {
+  console.log(`${signal} received — shutting down.`);
+  const timeout = setTimeout(() => {
+    console.error("Shutdown timed out; forcing exit.");
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  timeout.unref(); // Don't let the timeout itself keep the process alive.
+
+  try {
+    const closed = new Promise((resolve) => server.close(resolve));
+    server.closeAllConnections();
+    await Promise.all([closed, stopWorker()]);
+    await pool.end();
+    clearTimeout(timeout);
+    console.log("Shutdown complete.");
+  } catch (error) {
+    console.error("Error during shutdown:", error.code ?? error.name ?? error.message);
+    process.exit(1);
+  }
 }
 
-process.once("SIGINT", shutdown);
-process.once("SIGTERM", shutdown);
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
