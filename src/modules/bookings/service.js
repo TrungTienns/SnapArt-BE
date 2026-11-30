@@ -4,12 +4,28 @@ import { HttpError } from "../../http/errors.js";
 import { studioToday } from "./validation.js";
 
 const findRequest = `SELECT public_code AS code, workshop_id AS workshopId,
-  preferred_date AS preferredDate, seat_count AS seatCount, contact_name AS contactName,
-  contact_phone AS contactPhone, contact_email AS contactEmail, notes
+  preferred_date AS preferredDate, CAST(seat_count AS UNSIGNED) AS seatCount,
+  contact_name AS contactName, contact_phone AS contactPhone,
+  contact_email AS contactEmail, notes
   FROM booking_requests WHERE request_key = ?`;
 
+/**
+ * Replay an idempotent booking response.
+ * Compares each field explicitly to avoid false 409s caused by DB ↔ JS
+ * type coercions (e.g. bigNumberStrings turns numbers into strings, NULL
+ * vs undefined for optional notes).
+ */
 function replay(existing, input) {
-  if (Object.keys(input).some((field) => existing[field] !== input[field])) {
+  const mismatch =
+    existing.workshopId !== input.workshopId ||
+    existing.preferredDate !== input.preferredDate ||
+    Number(existing.seatCount) !== Number(input.seatCount) ||
+    existing.contactName !== input.contactName ||
+    existing.contactPhone !== input.contactPhone ||
+    (existing.contactEmail ?? null) !== (input.contactEmail ?? null) ||
+    (existing.notes ?? null) !== (input.notes ?? null);
+
+  if (mismatch) {
     throw new HttpError(409, "This request key was already used for different booking details.");
   }
   return { code: existing.code, created: false };
