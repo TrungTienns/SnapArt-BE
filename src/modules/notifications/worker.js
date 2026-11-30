@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import nodemailer from "nodemailer";
+import QRCode from "qrcode";
 import { transaction } from "../../db/pool.js";
 
 const maxAttempts = 5;
@@ -13,7 +14,7 @@ async function claimJob(pool) {
       [maxAttempts],
     );
     const [[job]] = await connection.execute(
-      `SELECT id, booking_request_id, recipient_email, attempts FROM email_outbox
+      `SELECT id, booking_request_id, recipient_email, kind, attempts FROM email_outbox
        WHERE attempts < ? AND (
          (status = 'pending' AND next_attempt_at <= CURRENT_TIMESTAMP)
          OR (status = 'processing' AND lease_expires_at <= CURRENT_TIMESTAMP)
@@ -38,15 +39,32 @@ export async function deliverNextNotification(pool, config, sendMail) {
 
   try {
     const [[booking]] = await pool.execute(
-      `SELECT b.public_code, b.preferred_date, b.seat_count, w.title
+      `SELECT b.public_code, b.ticket_code, b.status, b.preferred_date, b.seat_count, w.title,
+          DATE_FORMAT(DATE_ADD(b.confirmed_start_at, INTERVAL 7 HOUR), '%d/%m/%Y %H:%i') AS studio_start
        FROM booking_requests b JOIN workshops w ON w.id = b.workshop_id WHERE b.id = ?`,
       [job.booking_request_id],
     );
     const link = new URL("/admin/bookings", config.APP_ORIGIN);
-    link.searchParams.set("code", booking.public_code);
-    await sendMail({
-      from: config.MAIL_FROM,
-      to: job.recipient_email,
+    if (job.kind === "guest_ticket" && booking.status !== "confirmed") {
+      await pool.execute(
+        "UPDATE email_outbox SET status = 'failed', last_error = 'Booking cancelled', claim_token = NULL, lease_expires_at = NULL WHERE id = ? AND claim_token = ?",
+        [job.id, job.claimToken],
+      );
+      return true;
+    }
+    const guest = job.kind === "guest_ticket";
+    link.searchParams.set("code", guest ? booking.ticket_code : booking.public_code);
+    const message = guest ? {
+      subject: `Your SnapArt workshop ticket · ${booking.title}`,
+      text: [
+        `Workshop: ${booking.title}`,
+        `Confirmed start: ${booking.studio_start} (Vietnam time)`,
+        `Guests: ${booking.seat_count}`,
+        `Reference: ${booking.public_code}`,
+        "Show the attached QR at the studio. This ticket admits your group together once.",
+      ].join("\n"),
+      attachments: [{ filename: "snapart-ticket.png", content: await QRCode.toBuffer(link.href, { width: 600 }) }],
+    } : {
       subject: `SnapArt booking request · ${booking.title}`,
       text: [
         `Reference: ${booking.public_code}`,
@@ -56,7 +74,8 @@ export async function deliverNextNotification(pool, config, sendMail) {
         "",
         `Open in SnapArt admin: ${link.href}`,
       ].join("\n"),
-    });
+    };
+    await sendMail({ ...message, from: config.MAIL_FROM, to: job.recipient_email });
   } catch (error) {
     const permanent = Number(error.responseCode) >= 500 || error.code === "EAUTH";
     const status = permanent || job.attempts >= maxAttempts ? "failed" : "pending";

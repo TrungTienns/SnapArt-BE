@@ -17,7 +17,7 @@ src/server.js               Server and worker lifecycle
 
 ## Run locally
 
-1. Use a MySQL database and account with access to it. For an empty database, import `migrations/001_core.sql`, then `migrations/002_gallery.sql`, then `migrations/seed_workshops.sql`. If you already imported the same schema, continue with that database.
+1. Use a MySQL database and account with access to it. For an empty database, import `migrations/001_core.sql`, then `migrations/002_gallery.sql`, then `migrations/003_workshop_tickets.sql`, then `migrations/seed_workshops.sql`. When upgrading an existing installation with migrations 001 and 002, back up the database and apply only 003 once before starting the new release.
 2. Run `npm ci` and copy `.env.example` to `.env`. Fill in the database settings and the admin notification address before accepting bookings. Set `DB_SOCKET=/tmp/mysql.sock` if your local account connects through the Unix socket. For managed MySQL, configure the provider's CA with `DB_TLS_CA_FILE`.
 3. Run `npm run dev`. The API defaults to `127.0.0.1:4000`. The Next.js frontend proxies `/api/snapart/*` there. If the API runs elsewhere, set `SNAPART_API_ORIGIN` in the frontend environment and restart Next.js. Match `APP_ORIGIN` to the frontend URL in the backend environment.
 4. Create the first admin from a shell. Enter a password of at least 12 characters at the hidden prompt.
@@ -28,7 +28,7 @@ printf '%s' "$snapart_admin_password" | npm run admin:create -- admin@example.co
 unset snapart_admin_password
 ```
 
-The public form lives at `/workshops`. Admins sign in at `/admin/bookings`. Guest requests use a preferred date in Vietnam time. The admin records the agreed start time in the same time zone, and the API stores it in UTC.
+The public form lives at `/booking`. Admins sign in at `/admin/bookings`. Guest requests use a preferred date in Vietnam time. The admin records the agreed start time in the same time zone, and the API stores it in UTC.
 
 ## Email
 
@@ -41,6 +41,9 @@ Set `MAIL_ENABLED=true`, `SMTP_HOST`, `SMTP_PORT`, `MAIL_FROM`, and your provide
 - `POST /api/v1/admin/login` and `POST /api/v1/admin/logout` manage an HTTP-only session cookie.
 - `GET /api/v1/admin/bookings` lists requests, with an optional `code` or pagination cursor `before`.
 - `PATCH /api/v1/admin/bookings/:code` updates the booking status.
+- Confirmation issues one group ticket and queues a QR attachment for the guest email. Old bookings without email can be served from the admin ticket download. Cancelled tickets cannot check in.
+- `POST /api/v1/admin/tickets/:ticket/check-in` consumes a confirmed ticket under a row lock; repeat scans return 409 with the original check-in time.
+- Each workshop defaults to seven guests per request. The API imposes no daily capacity.
 - `GET /health` checks API connectivity to MySQL.
 
 Browser writes go through the Next.js proxy and send JSON with `X-SnapArt-Client: web`. Keep the API private behind the frontend proxy when deployed. Set `TRUST_PROXY_HOPS` to match the actual proxy path so rate limits use the correct client IP. For multiple API replicas, use a shared or edge rate limiter. Gallery migrations are included for the later upload flow.

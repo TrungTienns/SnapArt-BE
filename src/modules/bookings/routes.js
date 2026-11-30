@@ -8,7 +8,7 @@ export function bookingRoutes(pool, config) {
   const router = Router();
   router.get("/workshops", async (_req, res) => {
     const [rows] = await pool.execute(
-      "SELECT id, title, description FROM workshops WHERE is_active = TRUE ORDER BY title, id",
+      "SELECT id, title, description, max_group_size AS maxGroupSize FROM workshops WHERE is_active = TRUE ORDER BY title, id",
     );
     res.json(rows);
   });
