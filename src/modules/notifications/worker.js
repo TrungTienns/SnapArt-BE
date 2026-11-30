@@ -104,7 +104,12 @@ export function startNotificationWorker(pool, config) {
     }).finally(() => { running = undefined; });
   }
 
-  const timer = setInterval(tick, 5_000);
+  const TICK_INTERVAL_MS = 5_000;
+  const JITTER_MS = 1_000; // Random 0–1 s offset to avoid thundering herd on horizontal scale.
+
+  const timer = setInterval(() => {
+    setTimeout(tick, Math.random() * JITTER_MS);
+  }, TICK_INTERVAL_MS);
   tick();
   return async () => {
     stopped = true;
