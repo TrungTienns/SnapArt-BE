@@ -14,6 +14,7 @@ export const bookingInput = z.object({
   ),
   seatCount: z.number().int().min(1).max(4_294_967_295, "Enter a valid group size."),
   contactName: z.string().trim().min(1, "Enter your name.").max(100),
+  contactEmail: z.string().trim().pipe(z.email().max(254)),
   contactPhone: z.string().trim().max(30)
     .regex(/^\+?[\d ()-]+$/, "Enter a valid phone number.")
     .transform((phone) => phone.replace(/[ ()-]/g, ""))

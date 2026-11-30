@@ -7,7 +7,9 @@ const config = loadConfig();
 const pool = createPool(config);
 
 try {
-  await pool.query("SELECT id FROM workshops LIMIT 1");
+  await pool.query("SELECT max_group_size FROM workshops LIMIT 0");
+  await pool.query("SELECT ticket_code FROM booking_requests LIMIT 0");
+  await pool.query("SELECT kind FROM email_outbox LIMIT 0");
 } catch (error) {
   console.error("Database is unavailable or migrations are missing:", error.code ?? error.name);
   await pool.end();

@@ -5,7 +5,7 @@ import { studioToday } from "./validation.js";
 
 const findRequest = `SELECT public_code AS code, workshop_id AS workshopId,
   preferred_date AS preferredDate, seat_count AS seatCount, contact_name AS contactName,
-  contact_phone AS contactPhone, notes
+  contact_phone AS contactPhone, contact_email AS contactEmail, notes
   FROM booking_requests WHERE request_key = ?`;
 
 function replay(existing, input) {
@@ -25,17 +25,20 @@ export async function createBooking(pool, input, requestKey, recipientEmail) {
       }
 
       const [[workshop]] = await connection.execute(
-        "SELECT id FROM workshops WHERE id = ? AND is_active = TRUE FOR SHARE",
+        "SELECT max_group_size AS maxGroupSize FROM workshops WHERE id = ? AND is_active = TRUE FOR SHARE",
         [input.workshopId],
       );
       if (!workshop) throw new HttpError(409, "This workshop is no longer accepting requests.");
 
+      if (input.seatCount > workshop.maxGroupSize) {
+        throw new HttpError(400, `Choose up to ${workshop.maxGroupSize} guests per request.`);
+      }
       const code = randomUUID();
       await connection.execute(
         `INSERT INTO booking_requests
-          (public_code, request_key, workshop_id, preferred_date, seat_count, contact_name, contact_phone, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [code, requestKey, input.workshopId, input.preferredDate, input.seatCount, input.contactName, input.contactPhone, input.notes],
+          (public_code, request_key, workshop_id, preferred_date, seat_count, contact_name, contact_phone, contact_email, notes)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [code, requestKey, input.workshopId, input.preferredDate, input.seatCount, input.contactName, input.contactPhone, input.contactEmail, input.notes],
       );
       await connection.execute(
         "INSERT INTO email_outbox (booking_request_id, recipient_email) VALUES (LAST_INSERT_ID(), ?)",
