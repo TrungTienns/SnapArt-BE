@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { HttpError, errorHandler } from "./http/errors.js";
 import { adminRoutes } from "./modules/admin/routes.js";
 import { bookingRoutes } from "./modules/bookings/routes.js";
+import { productRoutes } from "./modules/products/routes.js";
 
 export function createApp(pool, config) {
   const app = express();
@@ -44,6 +45,7 @@ export function createApp(pool, config) {
   });
 
   app.use("/api/v1", bookingRoutes(pool, config));
+  app.use("/api/v1", productRoutes(pool, config));
   app.use("/api/v1/admin", adminRoutes(pool, config));
   app.use((_req, res) => res.status(404).json({ message: "Endpoint not found." }));
   app.use(errorHandler);
