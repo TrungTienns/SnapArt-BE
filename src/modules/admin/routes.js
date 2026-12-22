@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { parse } from "cookie";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -6,10 +6,7 @@ import { z } from "zod";
 import { transaction } from "../../db/pool.js";
 import { HttpError } from "../../http/errors.js";
 import { verifyPassword } from "./password.js";
-
-const sessionName = "snapart_admin";
-const sessionSeconds = 8 * 60 * 60;
-const tokenHash = (token) => createHash("sha256").update(token).digest();
+import { adminCookieOptions, requireAdmin, sessionName, sessionSeconds, tokenHash } from "./auth.js";
 
 const credentials = z.object({
   email: z.email().max(254).transform((email) => email.toLowerCase()),
@@ -30,12 +27,7 @@ const transitions = {
 
 export function adminRoutes(pool, config) {
   const router = Router();
-  const cookieOptions = {
-    httpOnly: true,
-    secure: config.APP_ORIGIN.startsWith("https://"),
-    sameSite: "strict",
-    path: "/",
-  };
+  const cookieOptions = adminCookieOptions(config);
 
   router.post("/login", rateLimit({
     windowMs: 15 * 60_000,
@@ -71,19 +63,7 @@ export function adminRoutes(pool, config) {
     res.sendStatus(204);
   });
 
-  router.use(async (req, _res, next) => {
-    const token = parse(req.headers.cookie ?? "")[sessionName];
-    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new HttpError(401, "Please sign in.");
-    const hash = tokenHash(token);
-    const [[admin]] = await pool.execute(
-      `SELECT a.id FROM admin_sessions s JOIN admin_users a ON a.id = s.admin_user_id
-       WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP AND a.is_active = TRUE`,
-      [hash],
-    );
-    if (!admin) throw new HttpError(401, "Please sign in.");
-    req.admin = { id: admin.id, hash };
-    next();
-  });
+  router.use(requireAdmin(pool));
 
   router.post("/logout", async (req, res) => {
     await pool.execute("DELETE FROM admin_sessions WHERE token_hash = ?", [req.admin.hash]);

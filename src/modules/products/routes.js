@@ -2,11 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
-import { parse } from "cookie";
-import { createHash } from "node:crypto";
-
-const sessionName = "snapart_admin";
-const tokenHash = (token) => createHash("sha256").update(token).digest();
+import { requireAdmin } from "../admin/auth.js";
 const productInput = z.object({
   title: z.string().trim().min(1).max(180),
   description: z.string().trim().max(5000).default(""),
@@ -46,13 +42,7 @@ export function productRoutes(pool) {
   });
 
   const admin = Router();
-  admin.use(async (req, _res, next) => {
-    const token = parse(req.headers.cookie ?? "")[sessionName];
-    if (!token) throw new HttpError(401, "Please sign in.");
-    const [[user]] = await pool.execute("SELECT a.id FROM admin_sessions s JOIN admin_users a ON a.id = s.admin_user_id WHERE s.token_hash = ? AND s.expires_at > CURRENT_TIMESTAMP AND a.is_active = TRUE", [tokenHash(token)]);
-    if (!user) throw new HttpError(401, "Please sign in.");
-    next();
-  });
+  admin.use(requireAdmin(pool));
   admin.get("/products", async (_req, res) => {
     const [rows] = await pool.execute("SELECT id, title, description, price, image_url AS imageUrl, image_urls AS imageUrls, status, DATE_FORMAT(sold_at, '%Y-%m-%dT%H:%i:%sZ') AS soldAt, DATE_FORMAT(created_at, '%Y-%m-%dT%H:%i:%sZ') AS createdAt FROM products ORDER BY created_at DESC");
     res.json({ products: rows.map(mapProduct) });
