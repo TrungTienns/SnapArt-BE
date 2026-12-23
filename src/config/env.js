@@ -13,6 +13,7 @@ const schema = z.object({
   DB_PASSWORD: z.string().default(""),
   DB_SOCKET: z.string().optional(),
   DB_TLS_CA_FILE: z.string().optional(),
+  UPLOAD_DIR: z.string().min(1).default("uploads/products"),
   ADMIN_NOTIFICATION_EMAIL: z.email(),
   MAIL_ENABLED: z.enum(["true", "false"]).default("false").transform((value) => value === "true"),
   SMTP_HOST: z.string().optional(),
