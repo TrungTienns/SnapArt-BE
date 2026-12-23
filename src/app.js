@@ -20,7 +20,7 @@ export function createApp(pool, config) {
       if (req.get("X-SnapArt-Client") !== "web" || (origin && origin !== config.APP_ORIGIN)) {
         throw new HttpError(403, "This request is not allowed.");
       }
-      if (!req.is("application/json")) {
+      if (!req.is("application/json") && !req.is("multipart/form-data")) {
         throw new HttpError(415, "Send the request as JSON.");
       }
     }
